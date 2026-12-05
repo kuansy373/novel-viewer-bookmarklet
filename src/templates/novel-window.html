@@ -1,0 +1,218 @@
+<!-- @template novelWindow -->
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>小説</title>
+  </head>
+  <body>
+    <div id="novelDisplay"></div>
+
+    <div id="pageSwitchOverlay">
+      <div class="dialog">
+        <div class="input-container">
+          <input type="number" min="1" id="pageInput">
+          <span id="pageLabel">ページ目に移動しますか?</span>
+        </div>
+        <div class="button-container">
+          <button id="pageYesBtn">はい</button>
+          <button id="pageNoBtn">いいえ</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="saveConfirmOverlay" tabindex="-1">
+      <div class="box">
+        <h3 id="title">☆ <span id="saveName"></span> に保存しますか?</h3>
+        <div class="top-container">
+          <input type="checkbox" id="prettyCheckbox">
+          <label for="prettyCheckbox" id="prettyLabel">プリティプリント</label>
+          <button id="jsonEditBtn">編集</button>
+          <button id="jsonCopyBtn">コピー</button>
+        </div>
+        <div class="preview-container">
+          <textarea id="jsonPreview" readonly></textarea>
+        </div>
+        <div class="bottom-container">
+          <button id="cancelBtn">キャンセル</button>
+          <button id="saveBtn">保存する</button>
+        </div>
+      </div>
+    </div>
+
+    <input type="range" id="scrollSliderRight" class="scroll-slider scroll-slider--right" min="0" max="25" value="0" draggable="false">
+    <input type="range" id="scrollSliderLeft" class="scroll-slider scroll-slider--left" min="0" max="25" value="0" draggable="false">
+
+    <!-- 各項目の初期値は JS で設定 -->
+    <div id="scrollPanel">
+      <div class="title">Scroll Settings</div>
+      <div id="scrollCloseBtn" class="close-btn">✕</div>
+      <label><input id="scrollRight" class="settingCheckbox" type="checkbox"><span>Right side</span></label>
+      <label><input id="scrollLeft" class="settingCheckbox" type="checkbox"><span>Left side</span></label>
+      <label><span>Shadow :</span><input id="scrollS" class="settingInputbox" type="number"><span>px</span></label>
+      <label><span>Opacity :</span><input id="scrollO" class="settingInputbox" type="number" min="0" max="100"><span>%</span></label>
+      <label><input id="scrollB" class="settingCheckbox" type="checkbox"><span>Border</span></label>
+      <label><input id="scrollC" class="settingCheckbox" type="checkbox"><span>Color in</span></label>
+      <label><span>Position :</span><input id="scrollX" class="settingInputbox" type="number"><span>px</span></label>
+      <label><span>Width :</span><input id="scrollW" class="settingInputbox" type="number"><span>px</span></label>
+      <label><span>Speed scale :</span><input id="scrollSpeedScale" class="settingInputbox" type="number" min="0" max="20" step="1"><span>(0~20)</span></label>
+      <label><input id="scrollShowThumb" class="settingCheckbox" type="checkbox"><span>Show thumb</span></label>
+    </div>
+
+    <div id="scrollOpenBtn" class="open-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24">
+        <polygon points="12,6.144 20,20 4,20" fill="none" stroke="currentColor" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <!-- select の option は JS で生成 -->
+    <div id="fontPanel">
+      <div id="fontCloseBtn" class="close-btn">✕</div>
+      <div class="fp-row row1">
+        <div class="fp-font-family-label">Font family:</div>
+        <select id="fontSelect"></select>
+      </div>
+      <div class="fp-row row2">
+        <select id="modeSelect"></select>
+        <span id="valueLabel"></span>
+        <button id="sliderDecrease">◀</button>
+        <input id="slider" type="range">
+        <button id="sliderIncrease">▶</button>
+      </div>
+    </div>
+
+    <div id="fontOpenBtn" class="open-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <!-- dragHandle のアイコンは JS で挿入 -->
+    <div id="colorPanel">
+      <div id="colorCloseBtn" class="close-btn">✕</div>
+
+      <div class="row">
+        <div class="label">BG:</div>
+        <div id="bgSwatch"></div>
+        <button id="bgHexLoad" class="hex-load-btn">⇦</button>
+        <input id="bgHex" class="hex-display" value="-">
+        <button class="copy-btn" data-target="bgHex">Copy</button>
+        <div id="dragHandle" class="hex-load-btn"></div>
+      </div>
+
+      <div class="row">
+        <div class="label">FG:</div>
+        <div id="fgSwatch"></div>
+        <button id="fgHexLoad" class="hex-load-btn">⇦</button>
+        <input id="fgHex" class="hex-display" value="-">
+        <button class="copy-btn" data-target="fgHex">Copy</button>
+        <button id="swapColorsBtn" class="switch-bgfg">↕</button>
+      </div>
+
+      <div class="row">
+        <div class="label label-lock">BG:</div>
+        <label id="bgLockLabel">
+          <input type="checkbox" id="color-toggle-bg-lock">
+          <span id="bgLockIcon">🔓</span>
+        </label>
+        <div class="label label-lock">FG:</div>
+        <label id="fgLockLabel">
+          <input type="checkbox" id="color-toggle-fg-lock">
+          <span id="fgLockIcon">🔓</span>
+        </label>
+        <div class="btn-wrapper" id="colorBtnWrapper">
+          <button id="randomColorBtn">🎨Random</button>
+          <div id="colorHistoryBtns">
+            <button id="colorUndoBtn" title="Undo">←</button>
+            <button id="colorRedoBtn" title="Redo">→</button>
+          </div>
+          <div class="click-block"></div>
+        </div>
+      </div>
+
+      <div class="row contrast-row">
+        <strong>Contrast:</strong>
+        <span id="contrastRatio" style="width: 51px;">-</span>
+        <input
+          id="contrastMin"
+          class="contrast-display"
+          type="number"
+          min="1"
+          max="21"
+          step="0.1"
+          value="3"
+          title="Minimum contrast ratio"
+        >
+        <span style="margin: 0;font-size: 10px;font-weight: 500;">～</span>
+        <input
+          id="contrastMax"
+          class="contrast-display"
+          type="number"
+          min="1"
+          max="21"
+          step="0.1"
+          value="18"
+          title="Maximum contrast ratio"
+        >
+      </div>
+    </div>
+
+    <!-- #colorPanel の直後に #colorOpenBtn がある前提の非表示処理があるので移動しないこと -->
+    <div id="colorOpenBtn" class="open-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <div id="styleOpenBtn" class="open-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24">
+        <polygon points="12,2 15,10 23,10 17,15 19,23 12,18 5,23 7,15 1,10 9,10" fill="none" stroke="currentColor" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <div id="stylePanel">
+      <div class="title">Apply Style with One Tap</div>
+      <div id="styleCloseBtn" class="close-btn">✕</div>
+
+      <div class="input-row">
+        <input id="applyJsonInput" class="json-input" placeholder="反映するJSONを貼り付け" />
+        <span class="arrow">⇒</span>
+        <button id="applyJsonBtn" class="button" disabled>APPLY</button>
+      </div>
+      <div class="input-row">
+        <input id="saveJsonInput" class="json-input" placeholder="保存するJSONを貼り付け" />
+        <span class="arrow">⇒</span>
+        <button id="saveJsonBtn" class="button" disabled>SAVE</button>
+      </div>
+
+      <div class="main-row">
+        <div id="styleRows" class="style-rows"></div>
+        <div id="toolbar">
+          <button id="initBtn" class="button">INIT</button>
+          <button id="moveBtn" class="button">MOVE</button>
+          <button id="delBtn" class="button">DEL</button>
+          <button id="prevPageBtn" class="button page-btn">◀</button>
+          <button id="nextPageBtn" class="button page-btn">▶</button>
+        </div>
+      </div>
+
+      <button id="viewAllJsonBtn" class="button">すべての保存済みJSONを表示</button>
+
+      <template id="styleRowTemplate">
+        <div class="style-row">
+          <span class="style-index"></span>
+          <button class="button" data-action="save">SAVE</button>
+          <span class="arrow">⇒</span>
+          <button class="button apply-btn" data-action="apply" disabled></button>
+        </div>
+      </template>
+      <template id="lastPageBtnsTemplate">
+        <button class="button last-page-btn random-apply-btn" data-action="random">Random Apply</button>
+        <button class="button last-page-btn copy-all-btn" data-action="copy-all">すべての保存済みJSONをコピー</button>
+      </template>
+    </div>
+
+    <script>{{script}}</script>
+  </body>
+</html>
