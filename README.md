@@ -23,11 +23,11 @@
   - ただしブラウザや端末によって違いがあるので、各自の方法を調べるのが確実です。
 
 ### bookmarklet-pages.js
-<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@commitHash/dist/bookmarklet-pages.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
+<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@886f3002dfa283ffd71fe079f7be1e1d292349bf/dist/bookmarklet-pages.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
 </code></pre>
 
 ### bookmarklet-blob.js
-<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@commitHash/dist/bookmarklet-blob.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
+<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@886f3002dfa283ffd71fe079f7be1e1d292349bf/dist/bookmarklet-blob.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
 </code></pre>
 
 #### 二つの違い
@@ -37,7 +37,7 @@
 
 #### コードの変更について
 - バグ修正、機能追加などをしていきます。
-- どちらもコミットハッシュで固定している（`@commitHash`の部分）ので、変更が自動で反映されることはありません。
+- どちらもコミットハッシュで固定している（`@886f30~`の部分）ので、変更が自動で反映されることはありません。
 
 ## スタイルのJSONについて
 - プロパティについて
