@@ -1,0 +1,32 @@
+
+{
+  "name": "novel-viewer-bookmarklet",
+  "version": "1.0.0",
+  "packageManager": "pnpm@12.26.0",
+  "description": "- 小説本文を縦一行に表示し、自動スクロールで読むことができます。 - 文字サイズや色の変更ができます。",
+  "main": "bookmarklet.js",
+  "scripts": {
+    "build:html": "node scripts/build-html.js",
+    "build:css": "for f in src/styles/*.css; do esbuild \"$f\" --minify --outfile=\"build/$(basename \"${f%.css}\").min.css\"; done",
+    "build:viewer": "esbuild src/viewer.js --bundle --minify --format=iife --loader:.css=text --outfile=build/viewer.bundle.txt",
+    "build:bookmarkletBlob": "esbuild src/bookmarklet.js --bundle --minify --format=iife --loader:.txt=text --loader:.css=text --define:__PAGES__=false --outfile=dist/bookmarklet-blob.js",
+    "build:bookmarkletPages": "esbuild src/bookmarklet.js --bundle --minify --format=iife --loader:.txt=text --loader:.css=text --define:__PAGES__=true --outfile=dist/bookmarklet-pages.js",
+    "build:viewerHtml": "node scripts/build-viewer-html.js",
+    "build:finalize": "node scripts/finalize.js",
+    "build": "pnpm build:html && pnpm build:css && pnpm build:viewer && pnpm build:bookmarkletBlob && pnpm build:bookmarkletPages && pnpm build:viewerHtml && pnpm build:finalize"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kuansy373/novel-viewer-bookmarklet.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/kuansy373/novel-viewer-bookmarklet/issues"
+  },
+  "homepage": "https://github.com/kuansy373/novel-viewer-bookmarklet#readme",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "html-minifier-terser": "^7.2.0"
+  }
+}
