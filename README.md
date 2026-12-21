@@ -24,11 +24,11 @@
   - ただしブラウザや端末によって違いがあるので、各自の方法を調べるのが確実です。
 
 ### bookmarklet-pages.js
-<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@commitHash/dist/bookmarklet-pages.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
+<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@258c4b205a3e7911f8a80a58fb0705f8361637d3/dist/bookmarklet-pages.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
 </code></pre>
 
 ### bookmarklet-blob.js
-<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@commitHash/dist/bookmarklet-blob.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
+<pre><code>javascript:(()=>{var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/gh/kuansy373/novel-viewer-bookmarklet@258c4b205a3e7911f8a80a58fb0705f8361637d3/dist/bookmarklet-blob.js';s.onerror=()=>alert('読み込みに失敗しました');document.body.appendChild(s)})()
 </code></pre>
 
 #### 二つの違い
@@ -43,7 +43,7 @@
   - `bookmarklet-blob.js` は、変更が自動で反映されることはありません。
   - `bookmarklet-pages.js` は、`bookmarklet-pages.js`自体のコードは変更が自動で反映されることはありませんが、使用する小説タブのHTMLである [viewer.html](dist/viewer.html) の変更は自動で反映されます。
 - スタイルJSONやlocalStorageの方法の変更によって既存のデータを受け付けなくなる可能性があります。
-  - なにもしてないのに（ソースコードの変更によって）エラーになったと思われる場合は、既存の保存済みデータを削除または`javascript:`コードを最新のものにしてから再試行してみてください。
+  - なにもしてないのに（ソースコードの変更によって）エラーになったと思われる場合は、`javascript:`コードを最新にしてから再試行してみてください。それでも直らない場合は既存の保存済みデータをすべて削除して再試行してみてください。
   - 保存済みデータ削除で困るのはお気に入りだった色が失われることくらいだと思うので、保存済みJSON一覧表示から色の部分だけでもメモ帳などにコピペしておくことをお勧めします。
 
 ## スタイルのJSONについて
