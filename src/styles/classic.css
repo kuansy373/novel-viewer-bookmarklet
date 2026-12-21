@@ -1,0 +1,170 @@
+/*! Pickr 1.9.1 MIT | https://github.com/Simonwep/pickr */
+
+/* ---------- リセット ---------- */
+.pcr-app * {
+  box-sizing: border-box;
+  outline: none;
+  border: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* ---------- ダイアログ本体 ---------- */
+.pcr-app {
+  display: none;
+  position: fixed;
+  top: 220px;
+  right: 10px;
+  flex-direction: column;
+  z-index: 20001;
+  background-color: inherit;
+  border: 1px solid;
+  padding: 10px;
+  width: 300px;
+  max-width: 73vw;
+}
+.pcr-app.visible {
+  display: flex;
+}
+
+/* ---------- interaction ---------- */
+.pcr-app .pcr-interaction {
+  --h: 20px;
+  display: grid;
+  grid-template-columns: 1fr auto auto; /* result | save | handle */
+  align-items: center;
+  column-gap: 14px;                      /* result-save 間 = save-handle 間 */
+  margin-top: 14px;
+}
+
+.pcr-app .pcr-interaction .pcr-result {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;                /* 狭い画面で はみ出さないように */
+  padding-right: 52px;         /* Copyボタンの下に文字が潜らない余白 */
+  padding-left: 6px;
+  text-align: left;
+  border-radius: 4px;
+  border: 1px solid #ccc;
+  color: #000;
+  background-color: #fff;
+  height: var(--h);
+  letter-spacing: 0.07em;
+  font-family: monospace;
+  font-size: 15px;
+}
+.pcr-app .pcr-interaction .pcr-result::placeholder {
+  color: #111;
+}
+
+/* Copy: resultと同じセルに重ねて右端に寄せる */
+.pcr-app .pcr-interaction .pcr-copy {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;           /* result の右端 = copy の右端 */
+  align-self: center;
+  padding: 0 8px;
+  cursor: pointer;
+  border: 1px solid #999;
+  border-radius: 3px;
+  color: #000;
+  background: #F0FFEC;
+  font-size: 12px;
+  height: var(--h);
+  z-index: 1;
+}
+
+.pcr-app .pcr-interaction .pcr-save {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 12px;
+  height: 22px;
+  letter-spacing: 0.07em;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #97ddc8;
+  color: #000;
+}
+
+.pcr-app .pcr-interaction .pcr-drag-handle {
+  grid-column: 3;
+  grid-row: 1;
+  margin: 0;
+  cursor: move;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  background: #f4f4f4;
+  height: 25px;
+}
+
+/* ---------- 色選択エリア ---------- */
+.pcr-app .pcr-selection {
+  display: flex;
+  justify-content: space-between;
+  flex-grow: 1;
+  height: 114px;
+}
+.pcr-app .pcr-selection .pcr-picker {
+  position: absolute;
+  height: 18px;
+  width: 18px;
+  border: 2px solid #fff;
+  border-radius: 100%;
+  /* 位置 (left / top の %) をつまみの中心に合わせる */
+  transform: translate(-50%, -50%);
+}
+
+.pcr-app .pcr-selection .pcr-color-preview {
+  position: relative;
+  width: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-right: 10px;
+  border: 1px solid;
+}
+.pcr-app .pcr-selection .pcr-color-preview .pcr-last-color,
+.pcr-app .pcr-selection .pcr-color-preview .pcr-current-color {
+  width: 100%;
+  height: 50%;
+}
+.pcr-app .pcr-selection .pcr-color-preview .pcr-last-color {
+  background-color: var(--pcr-saved);
+}
+.pcr-app .pcr-selection .pcr-color-preview .pcr-current-color {
+  background-color: var(--pcr-current);
+}
+
+/* パレット / Hueスライダー */
+.pcr-app .pcr-selection .pcr-color-palette,
+.pcr-app .pcr-selection .pcr-color-chooser {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  cursor: grab;
+}
+.pcr-app .pcr-selection .pcr-color-palette:active,
+.pcr-app .pcr-selection .pcr-color-chooser:active {
+  cursor: grabbing;
+}
+.pcr-app .pcr-selection .pcr-color-palette {
+  width: 100%;
+  z-index: 1;
+  border: 1px solid;
+}
+.pcr-app .pcr-selection .pcr-color-palette .pcr-palette {
+  flex-grow: 1;
+}
+.pcr-app .pcr-selection .pcr-color-chooser {
+  margin-left: 10px;
+}
+.pcr-app .pcr-selection .pcr-color-chooser .pcr-picker {
+  left: 50%;
+}
+.pcr-app .pcr-selection .pcr-color-chooser .pcr-slider {
+  width: 8px;
+  flex-grow: 1;
+  border-radius: 50em;
+  background: linear-gradient(to bottom, hsl(0, 100%, 50%), hsl(60, 100%, 50%), hsl(120, 100%, 50%), hsl(180, 100%, 50%), hsl(240, 100%, 50%), hsl(300, 100%, 50%), hsl(0, 100%, 50%));
+}
