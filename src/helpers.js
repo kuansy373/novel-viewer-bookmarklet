@@ -148,7 +148,7 @@ export function makeDraggable(dragHandle, dragTarget, dragDoc, onDragEnd) {
 // ・入力中に範囲外になったらクランプ
 // ・空欄・入力途中(NaN)は何もせず、blur時に直前の有効値へ戻す
 // ・戻り値: { getValue: 直前の有効値を返す, unbind: リスナー解除 }
-export function bindNumberInput(input, { integer = false, isValid, onValid, afterUpdate } = {}) {
+export function bindNumberInput(input, { integer = false, isValid, onValid, afterUpdate, restoreOnBlur = true } = {}) {
   const parse = integer ? (s) => parseInt(s, 10) : parseFloat;
   let lastValidValue = parse(input.value);
 
@@ -178,7 +178,7 @@ export function bindNumberInput(input, { integer = false, isValid, onValid, afte
   }
 
   function handleBlur() {
-    if (Number.isNaN(parse(input.value))) {
+    if (restoreOnBlur && Number.isNaN(parse(input.value))) {
       input.value = lastValidValue;
       afterUpdate?.();
     }
@@ -205,7 +205,7 @@ export function adjustInputWidth(input) {
 
 const flashing = new WeakMap();
 
-export function flashText(btn, message, { className, duration = 1500 } = {}) {
+export function flashBtnText(btn, message, { className, duration = 1500 } = {}) {
   if (flashing.has(btn)) return;
   flashing.set(btn, btn.textContent);
   btn.textContent = message;
@@ -220,7 +220,7 @@ export function flashText(btn, message, { className, duration = 1500 } = {}) {
 export async function copyToClipboard(btn, text, successLabel) {
   try {
     await window.navigator.clipboard.writeText(text);
-    flashText(btn, successLabel);
+    flashBtnText(btn, successLabel);
   } catch (err) {
     alert(err);
   }
@@ -228,14 +228,31 @@ export async function copyToClipboard(btn, text, successLabel) {
 
 /* ===== その他 ===== */
 
-// Storage 操作を実行する。容量超過・ストレージの無効化などで例外になりうるので、
+// Storage の読み込み・削除などを実行する。ストレージの無効化などで例外になりうるので、
 // 失敗しても例外は投げず、警告ログを出して false を返す（成功なら true）
-export function tryStorage(fn) {
+export function tryStorageAccess(fn) {
   try {
     fn();
     return true;
   } catch (err) {
     console.warn('Storage:', err);
+    return false;
+  }
+}
+
+// Storage への保存を実行する。戻り値と警告ログは tryStorageAccess と同じ。
+// 容量超過のときは alert でユーザーに伝え、それ以外の失敗では onOtherError を呼ぶ（alert の二重表示を防ぐ）
+export function trySaveToStorage(fn, { storageName, itemName, onOtherError }) {
+  try {
+    fn();
+    return true;
+  } catch (err) {
+    console.warn('Storage:', err);
+    if (err?.name === 'QuotaExceededError') {
+      alert(`${storageName} の容量超過により ${itemName} の保存に失敗しました`);
+    } else {
+      onOtherError?.();
+    }
     return false;
   }
 }

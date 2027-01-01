@@ -1,3 +1,6 @@
+:host {
+  --font-mincho: 'Hiragino Mincho ProN', serif;
+}
 .panel {
   position: fixed;
   top: 10px;
@@ -5,7 +8,7 @@
   background: #faf6ef;
   color: #000;
   border-radius: 0.6em;
-  font-family: 'Hiragino Mincho ProN', serif;
+  font-family: var(--font-mincho);
   font-size: var(--base-font-size);
   z-index: 10000;
   display: flex;
@@ -104,7 +107,7 @@
 .box {
   background: #faf6ef;
   border-radius: 0.62em;
-  font-family: 'Hiragino Mincho ProN', serif;
+  font-family: var(--font-mincho);
   font-size: var(--base-font-size);
   padding: 1.3em 1.5em;
   color: #000;
@@ -201,7 +204,7 @@
   border: none;
   border-radius: 0.4em;
   font-size: 0.95em;
-  font-family: 'Hiragino Mincho ProN', serif;
+  font-family: var(--font-mincho);
   cursor: pointer;
   user-select: none;
 }

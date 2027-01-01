@@ -37,9 +37,19 @@ body {
 
 #novelDisplay {
   writing-mode: vertical-rl;
-  white-space: nowrap;
+  white-space: pre;
   line-height: 1.8;
   padding: 2em 0.5em; /* 横paddingはtext-shadowとルビとテキスト選択解除に関わる */
+}
+
+#bookmarksLink {
+  text-decoration: none;
+  padding: 0.7em;
+  border: 0.1em ridge;
+  color: var(--current-fg)
+}
+#bookmarksLink[hidden] {
+  display: none;
 }
 
 ruby rt {
@@ -87,7 +97,6 @@ input:disabled + label {
   opacity: 0.4;
   cursor: not-allowed;
 }
-
 
 /*--- open/close btn---*/
 .open-btn {
@@ -229,8 +238,8 @@ input.scroll-slider::-webkit-slider-thumb {
   text-align: center;
   flex-shrink: 0;
 }
-#sliderDecrease,
-#sliderIncrease {
+#fontSliderDecrease,
+#fontSliderIncrease {
   position: absolute;
   font-size: 13px;
   padding: 0 5px;
@@ -238,9 +247,9 @@ input.scroll-slider::-webkit-slider-thumb {
   background-color: var(--current-bg);
   flex-shrink: 0;
 }
-#sliderDecrease { right: 110px; }
-#sliderIncrease { right: 10px; }
-#slider {
+#fontSliderDecrease { right: 110px; }
+#fontSliderIncrease { right: 10px; }
+#fontSlider {
   padding-left: 13px;
   width: 95px;
   block-size: 5px;
@@ -622,36 +631,31 @@ input.scroll-slider::-webkit-slider-thumb {
   outline: 2px solid var(--current-fg);
 }
 
-/*--- search menu ---*/
+/*--- selection menu ---*/
 
-.search-menu {
+.selection-menu-item {
   display: none;
   position: absolute;
+  white-space: pre;
+  box-sizing: border-box;
+  height: 33px;
+  margin: 0;
+  padding: 5px;
   border: 1px solid;
   border-radius: 5px;
   background-color: inherit;
-  padding: 5px;
-  min-width: 2em;
-  text-align: center;
   z-index: 9999;
 }
-.search-menu:has(>input) {
+button.selection-menu-item {
+  cursor: alias;
+}
+/* 最初の表示後は、JS が未入力状態の幅を min-width に設定する */
+input.selection-menu-item {
+  field-sizing: content;
   border-radius: 1px;
   z-index: 10000;
 }
-.search-menu button,
-.search-menu input {
-  padding: 0;
-  border: none;
-  background-color: transparent;
-}
-.search-menu button {
-  cursor: alias;
-}
-.search-menu input {
-  field-sizing: content;
-}
-.search-menu input:focus-visible {
+input.selection-menu-item:focus-visible {
   outline: none;
 }
 

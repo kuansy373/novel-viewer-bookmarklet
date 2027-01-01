@@ -1,70 +1,21 @@
 import { escapeHTML, render, scan, UNSPLITTABLE_TAGS } from './pure.js';
-import { makeDraggable, tryStorage, flashText } from './helpers.js';
+import { makeDraggable, tryStorageAccess, trySaveToStorage, flashBtnText } from './helpers.js';
 import css from '../build/bookmarklet.min.css';
+import { version } from '../package.json';
 import {
-  equalsIcon,
+  dragIcon,
   panel as panelTpl,
   settings as settingsTpl,
   settingsItem as settingsItemTpl,
   settingsNotice as settingsNoticeTpl,
-  viewer as viewerTpl,
 } from '../build/templates.json';
 
-import viewerCode from '../build/viewer.bundle.txt';
-
-const VIEWER_PAGES_URL = 'https://kuansy373.github.io/novel-viewer-bookmarklet/dist/viewer.html';
-
-function openInBlob(payload) {
-  const html = render(viewerTpl, {
-    script: viewerCode.replace(/<\/script/gi, '<\\/script'),
-  });
-
-  const blob = new Blob(
-    [html],
-    { type: 'text/html' }
-  );
-
-  const url = URL.createObjectURL(blob);
-  const win = window.open(url, '_blank');
-
-  if (!win) {
-    alert('ポップアップがブロックされました');
-    return;
-  }
-
-  win.addEventListener('load', () => {
-    win.postMessage({
-      type: 'NOVEL_DATA',
-      payload,
-    }, '*');
-
-    URL.revokeObjectURL(url);
-
-  }, { once: true });
-}
-
-// Pages はクロスオリジンのため、開いた側から load を監視できない。
-// 代わりに Pages 側が送る NOVEL_READY を待ってからデータを送る。
-function openInPages(payload) {
-  const win = window.open(VIEWER_PAGES_URL, '_blank');
-
-  if (!win) {
-    alert('ポップアップがブロックされました');
-    return;
-  }
-
-  const pagesOrigin = new URL(VIEWER_PAGES_URL).origin;
-
-  const onMessage = (event) => {
-    if (event.source !== win || event.origin !== pagesOrigin) return;
-    if (event.data?.type !== 'NOVEL_READY') return;
-
-    window.removeEventListener('message', onMessage);
-    win.postMessage({ type: 'NOVEL_DATA', payload }, pagesOrigin);
-  };
-
-  window.addEventListener('message', onMessage);
-}
+const VIEWER_BASE_URL = __DEV__
+  ? `http://192.168.0.43:8000/dist/`
+  : 'https://kuansy373.github.io/novel-viewer-bookmarklet/dist/';
+const VIEWER_URL = `${VIEWER_BASE_URL}viewer-${version}.html`;
+// 「このあと本文を送る」という目印（viewer.js の RECEIVE_HASH と揃える）
+const RECEIVE_HASH = '#receive';
 
 (() => {
 
@@ -176,7 +127,7 @@ function openInPages(payload) {
 
     function loadSettings() {
       let saved = null;
-      tryStorage(() => {
+      tryStorageAccess(() => {
         const raw = localStorage.getItem(SETTINGS_KEY);
         if (raw) saved = JSON.parse(raw);
       });
@@ -185,7 +136,10 @@ function openInPages(payload) {
 
     // 成功なら true
     function saveSettings(settings) {
-      return tryStorage(() => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)));
+      return trySaveToStorage(
+        () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)),
+        { storageName: 'localStorage', itemName: '抽出設定' },
+      );
     }
 
     // 「 抽出OFF && 通知ON && 現在のページに存在する」項目のメッセージ一覧
@@ -246,7 +200,7 @@ function openInPages(payload) {
 
     function createPanelHTML(totalChars, numPages, charsPerPage) {
       return render(panelTpl, {
-        equalsIcon,
+        dragIcon,
         totalChars: totalChars.toLocaleString(),
         numPages,
         charsPerPage: charsPerPage.toLocaleString(),
@@ -282,13 +236,13 @@ function openInPages(payload) {
           });
       }
 
-      let text = parts.join('　　');
+      let text = parts.join('    ');  // 半角空白4個
 
       text = text.trim()
-        .replace(/(\r\n|\r)+/g, '\n')
-        .replace(/\n{2,}/g, '\n')
-        .replace(/\n/g, '　')
-        .replace(/　{3,}/g, '　');
+        .replace(/\r\n?/g, '\n')                          // 改行コード統一
+        .replace(/\n　+/g, m => m.replace(/　/g, ' '))      // 改行の直後の全角空白1個 → 半角空白1個
+        .replace(/　/g, '  ')                              // それ以外の全角空白1個 → 半角空白2個
+        .replace(/\n+/g, m => ' '.repeat(m.length + 1));  // 改行N個 → 半角空白N+1個
 
       novelData.novelHtml = text;
       novelData.totalVisibleChars = scan(text, 0, Infinity).visibleCount;
@@ -418,12 +372,12 @@ function openInPages(payload) {
 
         const anyChecked = Object.values(newSettings).some(s => s.extract);
         if (!anyChecked) {
-          flashText(saveBtn, '最低1つ選択してください', { className: 'save-btn--error', duration: 2000 });
+          flashBtnText(saveBtn, '最低1つ選択してください', { className: 'save-btn--error', duration: 2000 });
           return;
         }
 
         if (!saveSettings(newSettings)) {
-          flashText(saveBtn, '保存に失敗しました', { className: 'save-btn--error', duration: 2000 });
+          flashBtnText(saveBtn, '保存に失敗しました', { className: 'save-btn--error', duration: 2000 });
           return;
         }
         overlay.remove();
@@ -434,19 +388,36 @@ function openInPages(payload) {
       shadow.appendChild(overlay);
     }
 
-  function openViewer() {
-    const payload = { ...novelData, notices: getNotices() };
+    function openViewer() {
+      const payload = { ...novelData, notices: getNotices() };
+      const win = window.open(VIEWER_URL + RECEIVE_HASH, '_blank');
 
-    if (__PAGES__) openInPages(payload);
-    else openInBlob(payload);
+      if (!win) {
+        alert('ポップアップがブロックされました');
+        return;
+      }
+
+      const viewerOrigin = new URL(VIEWER_URL).origin;
+
+      // ビューアはクロスオリジンになり load を監視できないため、
+      // ビューアが送る NOVEL_READY を待ってからデータを送る
+      const onMessage = (event) => {
+        if (event.source !== win || event.origin !== viewerOrigin) return;
+        if (event.data?.type !== 'NOVEL_READY') return;
+
+        window.removeEventListener('message', onMessage);
+        win.postMessage({ type: 'NOVEL_DATA', payload }, viewerOrigin);
+      };
+
+      window.addEventListener('message', onMessage);
+    }
+
+    /* --- 初期実行 --- */
+
+    buildText();
+    buildPanel();
+    openViewer();
   }
-
-  /* --- 初期実行 --- */
-
-  buildText();
-  buildPanel();
-  openViewer();
-}
 
   if (document.readyState !== 'loading') {
     run();

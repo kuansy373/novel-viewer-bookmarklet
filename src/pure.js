@@ -374,15 +374,30 @@ export const findMostFrequent = (values) => {
   return { json: bestKey, count: bestCount };
 };
 
+// 2回以上出現する最頻値を返す。なければ undefined（undefined の要素は数えない）
+const findCommonValue = (values) => {
+  const { json, count } = findMostFrequent(values.filter((v) => v !== undefined));
+  return count >= 2 ? JSON.parse(json) : undefined;
+};
+
 // 各キーの最頻値（2回以上出現）を base にする
+// オブジェクト（scrollSettings / searchConfigs）は1段下のプロパティごとに判定する（diffFromBase と同じ深さ）
 // そのキーを持たない Style は数えない（展開時には base の値が補われる）
 export const buildBase = (entries) => {
   const base = {};
   for (const key of Object.keys(entries[0][1])) {
     if (EXCLUDE_BASE_KEYS.has(key)) continue;
-    const values = entries.map(([, style]) => style[key]).filter((v) => v !== undefined);
-    const { json, count } = findMostFrequent(values);
-    if (count >= 2) base[key] = JSON.parse(json);
+    const values = entries.map(([, style]) => style[key]);
+    const objects = values.filter(isPlainObject);
+    const nestedKeys = [...new Set(objects.flatMap((o) => Object.keys(o)))];
+    const nested = Object.fromEntries(
+      nestedKeys
+        .map((k) => [k, findCommonValue(objects.map((o) => o[k]))])
+        .filter(([, v]) => v !== undefined)
+    );
+    // 共通プロパティがなければ値全体で判定する（null が多数の場合など）
+    const common = Object.keys(nested).length > 0 ? nested : findCommonValue(values);
+    if (common !== undefined) base[key] = common;
   }
   return base;
 };
@@ -576,9 +591,12 @@ export const normalizeSearchConfigs = (configs) => {
   return result;
 };
 
+// この label を持つ入力欄（query が空）は、検索ではなく栞の保存に使う
+export const BOOKMARK_LABEL = '栞をはさむ';
+
 export const getDefaultSearchConfigs = () => normalizeSearchConfigs({
-  label: ['自由検索', '日本語訳', 'だれ？', '意味 読み方', 'とは？', 'どこ？'],
-  query: ['', '日本語訳', 'だれ', '意味 読み方', 'とは', 'どこ'],
+  label: ['日本語訳', '自由検索', BOOKMARK_LABEL, 'とは？', 'どこ？', 'だれ？'],
+  query: ['日本語訳', '', '',  '意味 読み方', 'どこ', 'だれ'],
   side: ['left', 'left', 'left', 'right', 'right', 'right'],
   offsetY: [0, 40, 80, 0, 40, 80],
 });
@@ -587,7 +605,7 @@ export const getDefaultSearchConfigs = () => normalizeSearchConfigs({
 const MENU_GAP_SINGLE_CHAR = 40;
 const MENU_GAP_FORWARD = 80;
 
-// 検索メニューの表示位置（ページ座標）を返す
+// 選択メニューの表示位置（ページ座標）を返す
 //   rect: 選択範囲の矩形（ビューポート座標）  centerX: 本文の中央X（ビューポート座標）
 //   spacing: 本文中央からメニューまでの左右の距離  size: メニューの { width, height }
 //   scroll: { x, y }

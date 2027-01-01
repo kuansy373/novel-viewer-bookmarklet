@@ -4,10 +4,14 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>小説</title>
+    <title>一行小説</title>
+    <style>{{style}}</style>
   </head>
   <body>
-    <div id="novelDisplay"></div>
+    <div id="novelDisplay" tabindex="-1" style="outline: none;"> <!-- Android Chrome で Googleサービスの 「タップして検索」 をONにしているとき、タップでテキスト選択されないようにする 長押しテキスト選択で検索機能は使えるまま。Chromeの仕様に依存。2026.12.30 -->
+      <!-- 表示する本文がないときだけ出す -->
+      <a id="bookmarksLink" href="bookmarks.html" hidden>栞一覧を開く</a>
+    </div>
 
     <div id="pageSwitchOverlay">
       <div class="dialog">
@@ -76,9 +80,9 @@
       <div class="fp-row row2">
         <select id="modeSelect"></select>
         <span id="valueLabel"></span>
-        <button id="sliderDecrease">◀</button>
-        <input id="slider" type="range">
-        <button id="sliderIncrease">▶</button>
+        <button id="fontSliderDecrease">◀</button>
+        <input id="fontSlider" type="range">
+        <button id="fontSliderIncrease">▶</button>
       </div>
       <label><input type="checkbox" id="sideWays"><span>Sideways</span></label>
     </div>
@@ -196,7 +200,7 @@
         </div>
       </div>
 
-      <button id="viewAllJsonBtn">すべての保存済みJSONを表示</button>
+      <button id="viewAllJsonBtn">すべての保存済みStyleを表示</button>
 
       <template id="styleRowTemplate">
         <div class="style-row">
@@ -208,7 +212,7 @@
       </template>
       <template id="lastPageBtnsTemplate">
         <button class="last-page-btn random-apply-btn" data-action="random">Random Apply</button>
-        <button class="last-page-btn copy-all-btn" data-action="copy-all">すべての保存済みJSONをコピー</button>
+        <button class="last-page-btn copy-all-btn" data-action="copy-all">すべての保存済みStyleをコピー</button>
       </template>
     </div>
 

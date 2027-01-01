@@ -1,31 +1,35 @@
 {
   "name": "novel-viewer-bookmarklet",
   "version": "1.0.0",
-  "packageManager": "pnpm@12.30.1",
-  "description": "- 小説本文を縦一行に表示し、自動スクロールで読むことができます。 - 文字サイズや色の変更ができます。",
-  "main": "bookmarklet.js",
-  "scripts": {
-    "build:html": "node scripts/build-html.js",
-    "build:css": "for f in src/styles/*.css; do esbuild \"$f\" --minify --outfile=\"build/$(basename \"${f%.css}\").min.css\"; done",
-    "build:viewer": "esbuild src/viewer.js --bundle --minify --format=iife --loader:.css=text --outfile=build/viewer.bundle.txt",
-    "build:bookmarkletBlob": "esbuild src/bookmarklet.js --bundle --minify --format=iife --loader:.txt=text --loader:.css=text --define:__PAGES__=false --outfile=dist/bookmarklet-blob.js",
-    "build:bookmarkletPages": "esbuild src/bookmarklet.js --bundle --minify --format=iife --loader:.txt=text --loader:.css=text --define:__PAGES__=true --outfile=dist/bookmarklet-pages.js",
-    "build:viewerHtml": "node scripts/build-viewer-html.js",
-    "build:finalize": "node scripts/finalize.js",
-    "build": "pnpm build:html && pnpm build:css && pnpm build:viewer && pnpm build:bookmarkletBlob && pnpm build:bookmarkletPages && pnpm build:viewerHtml && pnpm build:finalize"
+  "private": true,
+  "description": "小説本文を縦一行で表示し、自動スクロールで読めるブックマークレット。文字サイズや色も変更できます。",
+  "keywords": [],
+  "homepage": "https://github.com/kuansy373/novel-viewer-bookmarklet#readme",
+  "bugs": {
+    "url": "https://github.com/kuansy373/novel-viewer-bookmarklet/issues"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kuansy373/novel-viewer-bookmarklet.git"
   },
-  "keywords": [],
   "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/kuansy373/novel-viewer-bookmarklet/issues"
+  "scripts": {
+    "build:templates": "node scripts/build-templates.js",
+    "build:css": "esbuild \"src/styles/*.css\" --minify --outdir=build --out-extension:.css=.min.css",
+    "build:viewer": "esbuild src/viewer.js --bundle --minify --charset=utf8 --format=iife --loader:.css=text --outfile=build/viewer.bundle.txt",
+    "build:bookmarks": "esbuild src/bookmarks.js --bundle --minify --charset=utf8 --format=iife --outfile=build/bookmarks.bundle.txt",
+    "build:bookmarklet": "esbuild src/bookmarklet.js --bundle --format=iife --loader:.css=text --minify --define:__DEV__=false --outfile=dist/bookmarklet.min.js",
+    "build:bookmarkletDev": "esbuild src/bookmarklet.js --bundle --format=iife --loader:.css=text --define:__DEV__=true --outfile=build/bookmarklet.dev.js",
+    "build:pages": "node scripts/build-pages.js",
+    "build:finalizeBookmarklet": "node scripts/finalize-bookmarklet.js",
+    "build": "pnpm build:templates && pnpm build:css && pnpm build:viewer && pnpm build:bookmarks && pnpm build:bookmarklet && pnpm build:pages && pnpm build:finalizeBookmarklet",
+    "build:dev": "pnpm build && pnpm build:bookmarkletDev",
+    "dev": "pnpm build:dev && esbuild --serve=localhost:8000 --servedir=.",
+    "dev:lan": "pnpm build:dev && esbuild --serve=0.0.0.0:8000 --servedir=."
   },
-  "homepage": "https://github.com/kuansy373/novel-viewer-bookmarklet#readme",
   "devDependencies": {
     "esbuild": "^0.28.2",
     "html-minifier-terser": "^7.2.0"
-  }
+  },
+  "packageManager": "pnpm@12.30.1"
 }

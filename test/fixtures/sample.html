@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ビューア確認用ページ</title>
+</head>
+<body>
+  <button id="runBtn" type="button">ブックマークレットを実行</button>
+
+  <div class="title">テスト用タイトル</div>
+  <div class="author">テスト作者</div>
+  <div class="p-novel__text--preface">まえがき（通知の確認用）</div>
+  <div class="main_text"></div>
+
+  <script>
+    const paragraph =
+      '<ruby>吾輩<rp>（</rp><rt>わがはい</rt><rp>）</rp></ruby>は猫である。名前はまだ無い。' +
+      'どこで生れたかとんと<em class="emphasisDots">見当</em>がつかぬ。<br>';
+    // ページ分割を確認できるよう、10,000文字を超える長さにする
+    document.querySelector('.main_text').innerHTML = paragraph.repeat(600);
+
+    // クリックから実行することで、ビューアがポップアップブロックされないようにする
+    document.getElementById('runBtn').addEventListener('click', event => {
+      event.target.disabled = true;
+      const script = document.createElement('script');
+      script.src = '../../build/bookmarklet.dev.js';
+      document.body.appendChild(script);
+    });
+  </script>
+</body>
+</html>

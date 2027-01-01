@@ -26,6 +26,7 @@ import {
   SEARCH_CONFIG_KEYS,
   getDefaultSearchConfigs,
   computeMenuPosition,
+  BOOKMARK_LABEL,
 } from './pure.js';
 import {
   afterNextPaint,
@@ -33,21 +34,17 @@ import {
   bindNumberInput,
   adjustInputWidth,
   copyToClipboard,
-  flashText,
-  tryStorage,
+  flashBtnText,
+  tryStorageAccess,
+  trySaveToStorage,
   getRandomHSL,
   getSelectionDirection,
   makeDraggable,
 } from './helpers.js';
 import Pickr from './pickr.js';
-import { equalsIcon, jsonWindow as jsonWindowTpl } from '../build/templates.json';
-import windowStyles from '../build/viewer.min.css';
-import pickrCss from '../build/classic.min.css';
+import { NOVEL_DATA_KEY, NOVEL_POSITION_KEY, addBookmark } from './bookmark-store.js';
+import { dragIcon, jsonWindow as jsonWindowTpl } from '../build/templates.json';
 import jsonWinStyles from '../build/json-window.min.css';
-
-const styleEl = document.createElement('style');
-document.head.appendChild(styleEl);
-styleEl.textContent = windowStyles + pickrCss;
 
 // ==============================
 // DOM要素
@@ -261,8 +258,8 @@ let novelData = null; // NOVEL_DATA の中身（受信前は null）
 let isPagingEnabled = false;
 let currentIndex = 0;
 
-let promptShownForward = false;
-let promptShownBackward = false;
+let isDownwardPromptArmed = false;
+let isUpwardPromptArmed = false;
 let isScrollHandlerPaused = false;
 
 function pauseScrollHandler() {
@@ -275,7 +272,7 @@ function resumeScrollHandler() {
 
 // --- 描画 ---
 
-function renderPart(pageIndex) {
+function renderPage(pageIndex) {
   const range = novelData.pageRanges[pageIndex];
   const spans = [];
 
@@ -296,13 +293,32 @@ function renderPart(pageIndex) {
   novelDisplay.innerHTML = spans.join('');
 }
 
+// --- URL のページ番号（#3 など） ---
+
+// "#3" なら 3、ページ番号の形でなければ null
+function parsePageHash(hash) {
+  const match = hash.match(/^#(\d+)$/);
+  return match ? Number(match[1]) : null;
+}
+
+// URL を表示中のページ番号にする（履歴は増やさない）
+function updatePageHash() {
+  history.replaceState(null, '', `#${currentIndex + 1}`);
+}
+
+function alertInvalidPage(data) {
+  alert(`1〜${data.validPageCount} で指定してください`);
+}
+
 // NOVEL_DATA を受け取り、指定ページ（省略時は1ページ目）を表示する
 // scrollRatio はスクロール可能範囲に対する位置（0 = 先頭、1 = 末尾）
 function loadNovel(data, { pageIndex = 0, scrollRatio = 0 } = {}) {
   novelData = data;
   isPagingEnabled = data.numPages > 1;
   currentIndex = pageIndex;
-  renderPart(currentIndex);
+  bookmarksLink.hidden = true;
+  renderPage(currentIndex);
+  updatePageHash();
 
   afterNextPaint(() => {
     updateViewportHeightCache();
@@ -319,10 +335,10 @@ function loadNovel(data, { pageIndex = 0, scrollRatio = 0 } = {}) {
 
 // --- 移動オーバーレイ ---
 
-function isValidPage(pageIndex) {
+function isValidPage(pageIndex, data = novelData) {
   return pageIndex >= 0 &&
-         pageIndex < novelData.pageRanges.length &&
-         novelData.pageCharCounts[pageIndex] > 0;
+         pageIndex < data.pageRanges.length &&
+         data.pageCharCounts[pageIndex] > 0;
 }
 
 const pageSwitchOverlay = document.getElementById('pageSwitchOverlay');
@@ -355,9 +371,14 @@ function showPageSwitchOverlay(defaultPage, maxPage, onYes) {
     integer: true,
     isValid: (page) => isValidPage(page - 1),
     afterUpdate: () => adjustInputWidth(pageInput),
+    restoreOnBlur: false,  // 空欄が復元されないようにする
   });
 
   pageOverlay.on(pageYesBtn, 'click', () => {
+    if (pageInput.value === '') {
+      alertInvalidPage(novelData);
+      return;
+    }
     const targetPage = pageField.getValue();
     pageOverlay.close();
     onYes(targetPage);
@@ -368,8 +389,8 @@ function showPageSwitchOverlay(defaultPage, maxPage, onYes) {
 // --- スクロール連動 ---
 
 function resetPromptFlags() {
-  promptShownForward = false;
-  promptShownBackward = false;
+  isDownwardPromptArmed = false;
+  isUpwardPromptArmed = false;
 }
 
 // 切替後、一定時間置いて スクロール処理の一時停止を解除し、プロンプトのフラグをリセットする
@@ -378,66 +399,64 @@ function finishSwitch() {
   resetPromptFlags();
 }
 
-// targetPage（1始まり）を描画する。描画後の処理は afterRender で行う
-function switchToPage(targetPage, afterRender) {
+// targetPage（1始まり）へ移動する。landAtBottom なら最下部、そうでなければ最上部を表示する
+function switchToPage(targetPage, { landAtBottom = false } = {}) {
   pauseScrollHandler();
   currentIndex = targetPage - 1;
-  renderPart(currentIndex);
-  afterRender();
+  renderPage(currentIndex);
+  updatePageHash();
+
+  const land = () => {
+    updateBodyHeightCache();
+    window.scrollTo(0, landAtBottom ? 1e9 : 0);
+    // スライダーの無効化と isSliderDisabled を一緒に更新する
+    updateSliderDisabled();
+    finishSwitch();
+  };
+  if (landAtBottom) afterNextPaint(land);
+  else land();
 }
 
 // スクロール位置に応じて、前後ページへの移動を確認するオーバーレイを出す
 function checkPagePrompt(scrollTop) {
   if (!isPagingEnabled) return;
-  checkNextPagePrompt(scrollTop);
-  checkPrevPagePrompt(scrollTop);
+  checkDownwardPrompt(scrollTop);
+  checkUpwardPrompt(scrollTop);
 }
 
 // 下方向・最下部で次ページ
-function checkNextPagePrompt(scrollTop) {
+function checkDownwardPrompt(scrollTop) {
   if (
     isAtBottom(scrollTop) &&
     currentIndex < novelData.pageRanges.length - 1 &&
-    promptShownForward &&
+    isDownwardPromptArmed &&
     isValidPage(currentIndex + 1)
   ) {
     const nextPage = currentIndex + 2;
     showPageSwitchOverlay(nextPage, novelData.numPages, (targetPage) => {
-      switchToPage(targetPage, () => {
-        window.scrollTo(0, 0);
-        setScrollSlidersDisabled(false);
-        finishSwitch();
-      });
+      switchToPage(targetPage);
     });
   } else if (scrollTop + cachedViewportHeight < cachedBodyHeight - cachedViewportHeight * PROMPT_ARM_RATIO) {
     // 最下部から（25%）離れたらフラグON
-    promptShownForward = true;
+    isDownwardPromptArmed = true;
   }
 }
 
 // 上方向・最上部で前ページ
-function checkPrevPagePrompt(scrollTop) {
-  if (scrollTop <= EDGE_TOLERANCE_PX && promptShownBackward) {
-    const targetPageForPrompt = currentIndex === 0 ? novelData.validPageCount : currentIndex;
+function checkUpwardPrompt(scrollTop) {
+  if (scrollTop <= EDGE_TOLERANCE_PX && isUpwardPromptArmed) {
+    const defaultPage = currentIndex === 0 ? novelData.validPageCount : currentIndex;
     resetScrollSliders();
-    showPageSwitchOverlay(targetPageForPrompt, novelData.numPages, (targetPage) => {
-      switchToPage(targetPage, () => {
-        afterNextPaint(() => {
-          if (currentIndex === novelData.pageRanges.length - 1) {
-            window.scrollTo(0, 0);
-          } else {
-            window.scrollTo(0, 1e9);
-            // 最下部に着地したので、スライダーの無効化と isSliderDisabled を一緒に更新する
-            updateSliderDisabled();
-          }
-          finishSwitch();
-        });
-      });
+    showPageSwitchOverlay(defaultPage, novelData.numPages, (targetPage) => {
+      // 現在のページか1つ前のページへ移るときだけ、最下部を表示する
+      const targetIndex = targetPage - 1;
+      const landAtBottom = targetIndex === currentIndex || targetIndex === currentIndex - 1;
+      switchToPage(targetPage, { landAtBottom });
     });
   } else {
     // 最上部から（1ページ目:64%、それ以外:25%）離れたらフラグON
     const armRatio = currentIndex === 0 ? FIRST_PAGE_TOP_ARM_RATIO : PROMPT_ARM_RATIO;
-    if (scrollTop > cachedViewportHeight * armRatio) promptShownBackward = true;
+    if (scrollTop > cachedViewportHeight * armRatio) isUpwardPromptArmed = true;
   }
 }
 
@@ -449,6 +468,34 @@ function initScrollHandler() {
     updateSliderDisabled(scrollTop);
     checkPagePrompt(scrollTop);
   }, { passive: true });
+}
+
+// --- URL からの移動 ---
+
+// アドレス欄の書き換えや、ブラウザの「戻る」「進む」でページを移動する
+function onPageHashChange() {
+  if (!novelData) return;
+
+  const targetPage = parsePageHash(location.hash);
+  if (targetPage !== null && !isValidPage(targetPage - 1)) {
+    updatePageHash();
+    alertInvalidPage(novelData);
+    return;
+  }
+
+  // 番号でない・現在のページ・Style保存画面の表示中は移動せず、URL だけ戻す
+  if (targetPage === null || targetPage - 1 === currentIndex || saveOverlay.isOpen()) {
+    updatePageHash();
+    return;
+  }
+
+  if (pageOverlay.isOpen()) pageOverlay.cancel();
+  resetScrollSliders();
+  switchToPage(targetPage);
+}
+
+function initPageHashNavigation() {
+  window.addEventListener('hashchange', onPageHashChange);
 }
 
 // ==============================
@@ -682,9 +729,9 @@ const FONT_WEIGHT_AXES = {
 const fontSelect      = fontPanel.querySelector('#fontSelect');
 const fontModeSelect  = fontPanel.querySelector('#modeSelect');
 const fontValueLabel  = fontPanel.querySelector('#valueLabel');
-const fontSlider      = fontPanel.querySelector('#slider');
-const fontDecreaseBtn = fontPanel.querySelector('#sliderDecrease');
-const fontIncreaseBtn = fontPanel.querySelector('#sliderIncrease');
+const fontSlider      = fontPanel.querySelector('#fontSlider');
+const fontDecreaseBtn = fontPanel.querySelector('#fontSliderDecrease');
+const fontIncreaseBtn = fontPanel.querySelector('#fontSliderIncrease');
 const sidewaysCheckbox = fontPanel.querySelector('#sideWays');
 
 let currentFontMode = 'Font size';
@@ -751,6 +798,9 @@ function applyFont(font) {
 function keepScrollRatio(change) {
   const ratio = getScrollRatio();
   change();
+  // scroll イベントは ResizeObserver より先に発火するため、ここで高さキャッシュを更新する
+  // （古い高さのままだと最下部と誤判定し、ページ移動の確認が出る）
+  updateBodyHeightCache();
   // scrollHeight の読み取りでレイアウトが再計算されるため、その場で変更後の長さが得られる
   setScrollRatio(ratio);
 }
@@ -898,7 +948,7 @@ function initPickr() {
     const copyBtn = app.querySelector('.pcr-copy');
     const dragBtn = app.querySelector('.pcr-drag-handle');
 
-    dragBtn.innerHTML = equalsIcon;
+    dragBtn.innerHTML = dragIcon;
     makeDraggable(dragBtn, app, document);
 
     copyBtn.addEventListener('click', () => {
@@ -1019,7 +1069,7 @@ function applyRandomColors() {
 }
 
 function initColorPanel() {
-  colorDragHandle.innerHTML = equalsIcon;
+  colorDragHandle.innerHTML = dragIcon;
   makeDraggable(colorDragHandle, colorPanel, document);
 
   pickr = initPickr();
@@ -1082,13 +1132,15 @@ function initColorPanel() {
 }
 
 // ==============================
-// テキスト選択で検索ショートカット
+// テキスト選択メニュー（検索・栞）
 // ==============================
 
 let pendingSelection = null;
-let currentSearchText = '';
+let selectedText = '';
+let bookmarkTarget = null; // 栞をはさむ対象（メニューを出した時点の選択テキストと位置）
+const MAX_BOOKMARK_TEXT_CHARS = 100;
 
-// 範囲内の検索用テキストを返す。Selection.toString() と同じ結果にするため、
+// 範囲内のテキストを返す（空白もそのまま）。Selection.toString() と同じ結果にするため、
 // user-select: none の rt（ルビ）を除き、連続する空白は1つにまとめる（Range.toString() は rt も含んでしまう）
 function getRangeText(range) {
   const container = range.commonAncestorContainer;
@@ -1096,30 +1148,58 @@ function getRangeText(range) {
 
   const fragment = range.cloneContents();
   fragment.querySelectorAll('rt').forEach((rt) => rt.remove());
-  return fragment.textContent.replace(/[ \t\n\r]+/g, ' ').trim();
+  return fragment.textContent;
 }
 
-// 検索メニューの設定（実行時は列ごとの配列。保存・JSONでは serializeSearchConfigs の形式）。
+// 選択メニューの設定（実行時は列ごとの配列。保存・JSONでは serializeSearchConfigs の形式）。
 // Style の searchConfigs がオブジェクトならそれを、なければデフォルトを使う
 let searchConfigs = getDefaultSearchConfigs();
 
 function setSearchConfigs(configs) {
   searchConfigs = isPlainObject(configs) ? parseSearchConfigs(configs) : getDefaultSearchConfigs();
-  createMenus();
+  createSelectionMenu();
 }
 
-const menus = [];
-let menusVisible = false;
+const menuItems = [];
+let isMenuVisible = false;
 
 // 選択テキスト + 追加のクエリで検索を開き、メニューを閉じる
 function openSearch(engineUrl, extraQuery) {
-  const query = encodeURIComponent(`${currentSearchText} ${extraQuery}`.trim());
-  window.open(engineUrl + query, '_blank', 'noopener,noreferrer');
-  hideMenus();
+  const query = `${selectedText} ${extraQuery}`.trim();
+  if (!query) return; // 空白だけの選択で入力欄も空のとき
+  window.open(engineUrl + encodeURIComponent(query), '_blank', 'noopener,noreferrer');
+  hideSelectionMenu();
 }
 
-// query が空の項目は入力欄（label は placeholder）、そうでなければボタン
-function createSearchControl(label, query, engineUrl) {
+// 選択箇所が画面の中央に来る位置を、栞の位置にする
+function createBookmarkTarget(text, rect) {
+  const max = getMaxScroll();
+  const top = scroller.scrollTop + rect.top + rect.height / 2 - cachedViewportHeight / 2;
+  return {
+    text: [...text].slice(0, MAX_BOOKMARK_TEXT_CHARS).join(''),
+    pageIndex: currentIndex,
+    scrollRatio: max > 0 ? Math.min(Math.max(top / max, 0), 1) : 0,
+  };
+}
+
+// 栞を保存して、結果を入力欄に少し表示する。
+// 保存できたらメニューを閉じ、できなければ入力していたメモを戻す
+function saveBookmark(input) {
+  const target = bookmarkTarget;
+  const memo = input.value;
+  const saved = addBookmark(novelData, { ...target, memo: memo.trim() });
+  input.value = saved ? '保存しました' : '保存できませんでした';
+  input.readOnly = true;
+  setTimeout(() => {
+    input.value = saved ? '' : memo;
+    input.readOnly = false;
+    if (saved && bookmarkTarget === target) hideSelectionMenu(); // 別の選択で出し直されていたら閉じない
+  }, 1500);
+}
+
+// query が空の項目は入力欄（label は placeholder）、そうでなければボタン。
+// 入力欄のうち label が BOOKMARK_LABEL のものは、検索ではなく栞を保存する
+function createMenuItem(label, query, engineUrl) {
   if (query) {
     const btn = document.createElement('button');
     btn.textContent = label;
@@ -1133,33 +1213,37 @@ function createSearchControl(label, query, engineUrl) {
   input.addEventListener('keydown', (e) => {
     // 日本語入力の変換確定の Enter では検索しない（keyCode 229 は Safari 対策）
     if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    if (label === BOOKMARK_LABEL) {
+      if (!input.readOnly) saveBookmark(input);
+      return;
+    }
     openSearch(engineUrl, input.value.trim());
     input.value = '';
   });
   return input;
 }
 
-function createMenus() {
-  menus.forEach(({ div }) => div.remove());
-  menus.length = 0;
-  menusVisible = false;
+function createSelectionMenu() {
+  menuItems.forEach(({ el }) => el.remove());
+  menuItems.length = 0;
+  isMenuVisible = false;
 
   const { label, query, side, offsetY, engine } = searchConfigs;
 
   label.forEach((text, i) => {
-    const div = document.createElement('div');
-    div.className = 'search-menu';
-    div.appendChild(createSearchControl(text, query[i], engine[i]));
-    document.body.appendChild(div);
+    const el = createMenuItem(text, query[i], engine[i]);
+    el.className = 'selection-menu-item';
+    document.body.appendChild(el);
 
-    menus.push({ div, side: side[i], offsetY: offsetY[i] });
+    menuItems.push({ el, side: side[i], offsetY: offsetY[i] });
   });
 }
 
-function showMenus(selection) {
+function showSelectionMenu(selection) {
   const { text, range, direction } = selection;
-  currentSearchText = text;
+  selectedText = text;
   const rect = range.getBoundingClientRect();
+  bookmarkTarget = createBookmarkTarget(text, rect);
 
   const fontSize = parseFloat(getComputedStyle(novelDisplay).fontSize) || 20;
   const spacing = fontSize + 10;
@@ -1167,33 +1251,45 @@ function showMenus(selection) {
   const centerX = textRect.left + textRect.width / 2;
   const scroll = { x: window.scrollX, y: window.scrollY };
 
-  menus.forEach(({ div }) => {
-    div.style.display = 'block';
+  menuItems.forEach(({ el }) => {
+    // 空白だけの選択では、入力欄だけを出す
+    el.style.display = selectedText.trim() || el instanceof HTMLInputElement ? 'block' : 'none';
   });
-  menusVisible = true;
+  isMenuVisible = true;
 
   // 読み取りをまとめて先に行い、書き込みと交互にならないようにする（レイアウトの再計算を避ける）
-  const sizes = menus.map(({ div }) => ({ width: div.offsetWidth, height: div.offsetHeight }));
+  const sizes = menuItems.map(({ el }) => el.getBoundingClientRect());
 
-  menus.forEach(({ div, side, offsetY }, i) => {
+  menuItems.forEach(({ el, side, offsetY }, i) => {
     const { left, top } = computeMenuPosition({
       rect, centerX, spacing, size: sizes[i], side, offsetY,
       textLength: text.length, direction, scroll,
     });
-    div.style.left = left + 'px';
-    div.style.top = top + 'px';
+    if (side === 'left' && el instanceof HTMLInputElement) {
+      // 左側の入力欄は右端を固定して、本文と反対の左へ広がるようにする
+      el.style.left = 'auto';
+      el.style.right = document.documentElement.clientWidth - (left + sizes[i].width) + 'px';
+    } else {
+      el.style.left = left + 'px';
+    }
+    el.style.top = top + 'px';
+
+    // 入力しても幅が縮まないように、未入力状態の幅を最小幅にする（最初の表示時は必ず空欄）
+    if (el instanceof HTMLInputElement && !el.style.minWidth) {
+      el.style.minWidth = sizes[i].width + 'px';
+    }
   });
 }
 
-function hideMenus() {
-  if (!menusVisible) return;
-  menusVisible = false;
-  menus.forEach(({ div }) => {
-    div.style.display = 'none';
+function hideSelectionMenu() {
+  if (!isMenuVisible) return;
+  isMenuVisible = false;
+  menuItems.forEach(({ el }) => {
+    el.style.display = 'none';
   });
 }
 
-function initSearchMenu() {
+function initSelectionMenu() {
   // 選択中は selectionchange が頻発するため、ここでは範囲と方向だけを保持し、テキストの取得は mouseup で行う。
   // タッチ端末では選択解除の時点（mouseup）には選択が空になっているため、保持した範囲を使う
   document.addEventListener('selectionchange', () => {
@@ -1222,13 +1318,13 @@ function initSearchMenu() {
       pendingSelection = null;
 
       const text = getRangeText(range);
-      if (text) showMenus({ text, range, direction });
+      if (text) showSelectionMenu({ text, range, direction });
     });
   });
 
   document.addEventListener('mousedown', (e) => {
-    if (menusVisible && !menus.some(({ div }) => div.contains(e.target))) {
-      hideMenus();
+    if (isMenuVisible && !menuItems.some(({ el }) => el.contains(e.target))) {
+      hideSelectionMenu();
     }
   });
 }
@@ -1273,17 +1369,28 @@ function readStyleMap(storage, key) {
     return Object.fromEntries(
       Object.entries(parsed).filter(([k, v]) => STYLE_KEY_RE.test(k) && isPlainObject(v))
     );
-  } catch {
+  } catch (err) {
+    console.warn('Storage:', err);
     return {};
   }
 }
 
 const savedStyles = readStyleMap(window.localStorage, STORAGE_KEY);
 
-function persistSavedStyles() {
-  tryStorage(() =>
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(savedStyles))
+// savedStyles を mutate で変更して保存する。成功なら true
+// 保存に失敗したら、画面と保存内容が食い違わないようにメモリ上の変更も元に戻す
+function commitSavedStyles(mutate) {
+  const before = { ...savedStyles };
+  mutate();
+  const saved = trySaveToStorage(
+    () => window.localStorage.setItem(STORAGE_KEY, JSON.stringify(savedStyles)),
+    { storageName: 'localStorage', itemName: 'Style' },
   );
+  if (!saved) {
+    Object.keys(savedStyles).forEach((k) => delete savedStyles[k]);
+    Object.assign(savedStyles, before);
+  }
+  return saved;
 }
 
 function getSortedStyles() {
@@ -1291,15 +1398,15 @@ function getSortedStyles() {
 }
 
 function swapStyles(a, b) {
-  const temp = savedStyles[a];
+  commitSavedStyles(() => {
+    const temp = savedStyles[a];
 
-  if (savedStyles[b] === undefined) delete savedStyles[a];
-  else savedStyles[a] = savedStyles[b];
+    if (savedStyles[b] === undefined) delete savedStyles[a];
+    else savedStyles[a] = savedStyles[b];
 
-  if (temp === undefined) delete savedStyles[b];
-  else savedStyles[b] = temp;
-
-  persistSavedStyles();
+    if (temp === undefined) delete savedStyles[b];
+    else savedStyles[b] = temp;
+  });
 }
 
 let lastRandomKey = null;
@@ -1320,14 +1427,16 @@ function loadTrash() {
   return readStyleMap(window.sessionStorage, TRASH_KEY);
 }
 
+// 成功なら true
 function saveTrash(trash) {
-  tryStorage(() =>
-    window.sessionStorage.setItem(TRASH_KEY, JSON.stringify(trash))
+  return trySaveToStorage(
+    () => window.sessionStorage.setItem(TRASH_KEY, JSON.stringify(trash)),
+    { storageName: 'sessionStorage', itemName: 'ゴミ箱のStyle' },
   );
 }
 
 function moveToTrash(name, data) {
-  saveTrash({ ...loadTrash(), [name]: data });
+  return saveTrash({ ...loadTrash(), [name]: data });
 }
 
 function removeFromTrash(keys) {
@@ -1343,17 +1452,20 @@ function loadInitTarget() {
   try {
     const target = window.localStorage.getItem(INIT_TARGET_KEY);
     return target === RANDOM_KEY || STYLE_KEY_RE.test(target) ? target : null;
-  } catch {
+  } catch (err) {
+    console.warn('Storage:', err);
     return null;
   }
 }
 
-// target が null なら削除
+// target が null なら削除。成功なら true
 function persistInitTarget(target) {
-  tryStorage(() =>
-    target
-      ? window.localStorage.setItem(INIT_TARGET_KEY, target)
-      : window.localStorage.removeItem(INIT_TARGET_KEY)
+  if (!target) {
+    return tryStorageAccess(() => window.localStorage.removeItem(INIT_TARGET_KEY));
+  }
+  return trySaveToStorage(
+    () => window.localStorage.setItem(INIT_TARGET_KEY, target),
+    { storageName: 'localStorage', itemName: '初期Style設定' },
   );
 }
 
@@ -1563,9 +1675,9 @@ function setInitArmed(armed) {
 
 // 初期適用の対象を設定（null で解除）し、待機を終える
 function setInitTarget(key) {
-  initState.target = key;
+  // 保存できたときだけ表示を切り替える
+  if (persistInitTarget(key)) initState.target = key;
   initState.armed = false;
-  persistInitTarget(key);
   updateInitBtn();
 }
 
@@ -1653,9 +1765,9 @@ function deleteSelectedStyle() {
   const name = moveState.selectedKey;
   if (!name || !savedStyles[name]) return;
 
-  moveToTrash(name, savedStyles[name]);
-  delete savedStyles[name];
-  persistSavedStyles();
+  // ゴミ箱に保存できなければ、復元できなくなるので削除しない
+  if (!moveToTrash(name, savedStyles[name])) return;
+  commitSavedStyles(() => delete savedStyles[name]);
 
   updateApplyBtnState(name);
   clearSelection();
@@ -1693,7 +1805,7 @@ function handleApplyClick(name) {
 function applyRandomStyle(btn) {
   const name = pickRandomStyleName();
   if (!name) {
-    flashText(btn, 'No styles saved yet');
+    flashBtnText(btn, 'No styles saved yet');
     return;
   }
   applyStyleByName(name);
@@ -1722,7 +1834,7 @@ function handleRandomClick(btn) {
 
 function copyAllStyles(btn) {
   if (Object.keys(savedStyles).length === 0) {
-    flashText(btn, '保存スタイルがありません');
+    flashBtnText(btn, '保存スタイルがありません');
     return;
   }
   const json = JSON.stringify(extractBase(getSortedStyles()), null, 2);
@@ -1732,15 +1844,16 @@ function copyAllStyles(btn) {
 function saveStyle(name) {
   showSaveConfirmOverlay(name, collectCurrentStyle(), (data) => {
     if (!confirm('☆ 保存します!')) return;
-    savedStyles[name] = fillMissingKeys(data, VALID_KEYS);
-    persistSavedStyles();
-    updateApplyBtnState(name);
+    const saved = commitSavedStyles(() => {
+      savedStyles[name] = fillMissingKeys(data, VALID_KEYS);
+    });
+    if (saved) updateApplyBtnState(name);
   });
 }
 
 // --- JSON入力欄（SAVE / APPLY） ---
 
-// 既存キーの上書きを確認して保存する。キャンセル時は false
+// 既存キーの上書きを確認して保存する。キャンセル時・保存失敗時は false
 function saveStyleMap(styleMap) {
   const keys = Object.keys(styleMap);
 
@@ -1749,10 +1862,12 @@ function saveStyleMap(styleMap) {
     if (!confirm(`${formatKeyRanges(existingKeys)} はすでに存在します。\n上書きしますか?`)) return false;
   }
 
-  Object.entries(styleMap).forEach(([name, data]) => {
-    savedStyles[name] = fillMissingKeys(data, VALID_KEYS);
+  const saved = commitSavedStyles(() => {
+    Object.entries(styleMap).forEach(([name, data]) => {
+      savedStyles[name] = fillMissingKeys(data, VALID_KEYS);
+    });
   });
-  persistSavedStyles();
+  if (!saved) return false;
 
   alert(`☆ ${formatKeyRanges(keys)} に保存しました!`);
   keys.forEach(updateApplyBtnState);
@@ -1851,7 +1966,7 @@ function handleApplyJsonClick() {
   clearInput(applyJsonInput);
 }
 
-// --- 保存済みJSONの一覧ウィンドウ ---
+// --- 保存済みStyleの一覧ウィンドウ ---
 
 // 削除済みStyleの一時保管（開いた時点の内容。_base にまとめ、整形表示は固定）
 function buildTrashJson() {
@@ -2052,21 +2167,22 @@ function initStylePanel() {
 // 本文の保存・復元（再読み込み対策）
 // ==============================
 
-// blob 版は URL が破棄されるため再読み込みできず、opener 側オリジンの sessionStorage を汚すため対象外
-const isNovelPersistEnabled = location.protocol !== 'blob:';
-
-const NOVEL_DATA_KEY = 'nvl-vwr-bkmrklt:novelData';
-const NOVEL_POSITION_KEY = 'nvl-vwr-bkmrklt:novelPosition';
+const bookmarksLink = document.getElementById('bookmarksLink');
 
 function saveNovelData(data) {
-  if (!isNovelPersistEnabled) return;
-  tryStorage(() => window.sessionStorage.setItem(NOVEL_DATA_KEY, JSON.stringify(data)));
+  const saved = trySaveToStorage(
+    () => window.sessionStorage.setItem(NOVEL_DATA_KEY, JSON.stringify(data)),
+    { storageName: 'sessionStorage', itemName: '本文' },
+  );
+  // 前の本文が残っていると再読み込みでそちらが復元されるので消す
+  if (!saved) tryStorageAccess(() => window.sessionStorage.removeItem(NOVEL_DATA_KEY));
 }
 
 // 表示位置（ページとスクロール位置）。本文より頻繁に書くため別キーにする
 function saveNovelPosition() {
-  if (!isNovelPersistEnabled || !novelData) return;
-  tryStorage(() =>
+  if (!novelData) return;
+  // ページ離脱時などに呼ばれるので、容量超過でも alert は出さない
+  tryStorageAccess(() =>
     window.sessionStorage.setItem(NOVEL_POSITION_KEY, JSON.stringify({
       pageIndex: currentIndex,
       scrollRatio: getScrollRatio(),
@@ -2076,7 +2192,7 @@ function saveNovelPosition() {
 
 function initNovelPersistence() {
   // 復元時にブラウザ標準のスクロール復元と競合しないようにする
-  if (isNovelPersistEnabled) history.scrollRestoration = 'manual';
+  history.scrollRestoration = 'manual';
 
   window.addEventListener('pagehide', saveNovelPosition);
   document.addEventListener('visibilitychange', () => {
@@ -2088,8 +2204,6 @@ function initNovelPersistence() {
 
 // 保存済みの本文があれば復元して true を返す
 function restoreNovel() {
-  if (!isNovelPersistEnabled) return false;
-
   try {
     const rawData = window.sessionStorage.getItem(NOVEL_DATA_KEY);
     if (!rawData) return false;
@@ -2103,12 +2217,23 @@ function restoreNovel() {
     const savedPageIndex = position?.pageIndex;
     const savedScrollRatio = position?.scrollRatio;
 
-    const pageIndex = Number.isInteger(savedPageIndex) &&
+    let pageIndex = Number.isInteger(savedPageIndex) &&
       savedPageIndex >= 0 && savedPageIndex < data.pageRanges.length ? savedPageIndex : 0;
-    const scrollRatio = Number.isFinite(savedScrollRatio)
+    let scrollRatio = Number.isFinite(savedScrollRatio)
       ? Math.min(Math.max(savedScrollRatio, 0), 1) : 0;
 
+    // URL のページ番号が保存位置と違うページなら、そのページの最上部を表示する
+    const hashPage = parsePageHash(location.hash);
+    const isHashPageValid = hashPage !== null && isValidPage(hashPage - 1, data);
+    if (isHashPageValid && hashPage - 1 !== pageIndex) {
+      pageIndex = hashPage - 1;
+      scrollRatio = 0;
+    }
+
     loadNovel(data, { pageIndex, scrollRatio });
+    if (hashPage !== null && !isHashPageValid) {
+      afterNextPaint(() => alertInvalidPage(data));
+    }
     return true;
   } catch (err) {
     console.warn('Storage: 本文の復元に失敗:', err);
@@ -2119,6 +2244,22 @@ function restoreNovel() {
 // ==============================
 // 起動
 // ==============================
+
+// ブックマークレットが「このあと本文を送る」と伝える目印（bookmarklet.js の RECEIVE_HASH と揃える）
+const RECEIVE_HASH = '#receive';
+// 目印があるのに本文が届かない場合（送信元が移動した等）に、栞一覧へのリンクを出すまでの時間
+const RECEIVE_TIMEOUT_MS = 5000;
+
+// 表示する本文がないときに呼ぶ。本文が届く予定ならリンクを出さずに待つ
+function showBookmarksLinkIfNoData() {
+  if (location.hash !== RECEIVE_HASH || !window.opener) {
+    bookmarksLink.hidden = false; // 本文を受け取ったら loadNovel で隠す
+    return;
+  }
+  setTimeout(() => {
+    if (!novelData) bookmarksLink.hidden = false;
+  }, RECEIVE_TIMEOUT_MS);
+}
 
 // 初期スタイルの対象（INITで記憶したStyle / Random）。未設定・未保存なら null
 function resolveInitStyleData() {
@@ -2132,8 +2273,8 @@ function resolveInitStyleData() {
 function applyInitialStyle() {
   const initStyleData = resolveInitStyleData();
   if (!initStyleData?.fontFamily) applyFont(DEFAULT_FONT);
-  if (initStyleData) applyStyleData(initStyleData); // 検索メニューもここで作られる
-  else setSearchConfigs(); // 初期スタイルがなければ、デフォルトの検索メニューを作る
+  if (initStyleData) applyStyleData(initStyleData); // 選択メニューもここで作られる
+  else setSearchConfigs(); // 初期スタイルがなければ、デフォルトの選択メニューを作る
 }
 
 function initStartup() {
@@ -2143,10 +2284,13 @@ function initStartup() {
   // 保存済みがなければ opener に準備完了を通知する（Pages 版では opener から load を監視できないため）。
   window.addEventListener('load', () => {
     try {
-      applyInitialStyle(); // 検索メニューもここで作られる
+      applyInitialStyle(); // 選択メニューもここで作られる
     } finally {
       // 初期スタイルの適用に失敗しても、本文の表示や opener への通知は止めない
-      if (!restoreNovel()) window.opener?.postMessage({ type: 'NOVEL_READY' }, '*');
+      if (!restoreNovel()) {
+        showBookmarksLinkIfNoData();
+        window.opener?.postMessage({ type: 'NOVEL_READY' }, '*');
+      }
     }
   }, { once: true });
 
@@ -2160,7 +2304,7 @@ function initStartup() {
       alert(notices.join('\n'));
     }
 
-    loadNovel(data);
+    loadNovel(data); // URL の目印（RECEIVE_HASH）はページ番号に置き換わる
     afterNextPaint(() => saveNovelData(data)); // 容量不足のアラートで初回表示を止めないよう、描画後に保存する
   });
 }
@@ -2168,11 +2312,12 @@ function initStartup() {
 // 各セクションのイベント登録と初期化（呼ぶ順序は、元のトップレベルでの実行順と同じ）
 initScrollControls();
 initScrollHandler();
+initPageHashNavigation();
 initPanelToggles();
 initScrollPanel();
 initFontPanel();
 initColorPanel();
-initSearchMenu();
+initSelectionMenu();
 initStylePanel();
 initNovelPersistence();
 initStartup();

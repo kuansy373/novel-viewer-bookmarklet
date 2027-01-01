@@ -1,0 +1,28 @@
+<!-- @template bookmarks -->
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>栞一覧</title>
+    <style>{{style}}</style>
+  </head>
+  <body>
+    <h1>栞一覧</h1>
+    <p id="emptyMessage" hidden>保存されていません</p>
+    <ul id="bookmarkList"></ul>
+
+    <template id="bookmarkTemplate">
+      <li class="bookmark">
+        <button type="button" class="open">
+          <span class="memo"></span>
+          <span class="text"></span>
+        </button>
+        <span class="meta"></span>
+        <button type="button" class="delete">削除</button>
+      </li>
+    </template>
+
+    <script>{{script}}</script>
+  </body>
+</html>
